@@ -719,6 +719,9 @@ SlashCmdList.SHIELDARCS = function(msg)
     if not SA.PurgeToggle then print("|cff66ccffPints Shield Arcs|r the purge icon is for shamans, priests and warlocks."); return end
     if full:match("test$") then SA.PurgeTest() else SA.PurgeToggle() end
     return
+  elseif msg == "innervate" or msg == "inn" then
+    if full:match("test$") then SA.InnervateTest() else SA.InnervateToggle() end
+    return
   elseif msg == "overpower" or msg == "op" then
     if not SA.OverpowerToggle then print("|cff66ccffPints Shield Arcs|r the Overpower icon is for warriors."); return end
     if full:match("test$") then SA.OverpowerTest() else SA.OverpowerToggle() end

@@ -1,5 +1,10 @@
 Pint's Shield Arcs - Changelog
 
+v3.9
+- Innervate: someone puts Innervate on you - a banner across the top of the screen (INNERVATE, from whom), a chime,
+  and a glowing Innervate icon above the arcs with the seconds left. /sarc innervate turns it on or off,
+  /sarc innervate test shows it.
+
 v3.8
 - Overpower (warriors): when your target dodges you, an Overpower icon sits at the top of the arcs with the seconds
   left in its 5-second window - lit and pulsing when you can use it, greyed with "Battle Stance" when you're in another

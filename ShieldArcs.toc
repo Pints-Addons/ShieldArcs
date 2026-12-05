@@ -2,7 +2,7 @@
 ## Title: Pints Shield Arcs
 ## Notes: Curved meters around your character - shields, health and mana on the right; Mana Shield, combo points, energy or rage on the left. Every arc is configurable from the minimap button or /sarc.
 ## Author: Jake (built with Claude)
-## Version: 3.8
+## Version: 3.9
 ## X-Curse-Project-ID: 1776708
 ## SavedVariables: ShieldArcsDB
 
@@ -12,3 +12,4 @@ Ancestral.lua
 Clearcasting.lua
 Purge.lua
 Overpower.lua
+Innervate.lua
