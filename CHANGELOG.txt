@@ -1,5 +1,11 @@
 Pint's Shield Arcs - Changelog
 
+v3.8
+- Overpower (warriors): when your target dodges you, an Overpower icon sits at the top of the arcs with the seconds
+  left in its 5-second window - lit and pulsing when you can use it, greyed with "Battle Stance" when you're in another
+  stance, short of rage or it's on cooldown. /sarc overpower turns it on or off, /sarc overpower test shows it.
+  On WoW Forever it goes by the game marking Overpower usable (add-ons can't read the combat log there).
+
 v3.7
 - WoW Forever: the purge icon keeps working in a fight, when the game hides what each buff is - it counts the buffs
   the game says you can take off and shows the first one's icon (its name shows again out of combat).
