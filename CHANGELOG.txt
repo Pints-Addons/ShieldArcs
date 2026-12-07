@@ -1,5 +1,14 @@
 Pint's Shield Arcs - Changelog
 
+v3.10
+- Insight (WoW Forever's weapon enchant - Spirit +100% for 10 sec when it procs): a glowing icon at the top of the arcs,
+  beside Clearcasting, with the seconds left. /sarc insight turns it on or off, /sarc insight test shows it.
+- WoW Forever: the Power Word: Shield arc could stop showing for the rest of the session - one absorb reading the
+  game wouldn't work out switched it off for good. It now tries again every time, and when the absorb total can't be
+  read, the arc fills while your shield is up - out of a fight from its buff, in a fight from your own Power Word:
+  Shield cast on yourself (30 seconds, with the seconds left and the absorb left as a number). /sarc shielddebug says
+  what the arc sees.
+
 v3.9
 - Innervate: someone puts Innervate on you - a banner across the top of the screen (INNERVATE, from whom), a chime,
   and a glowing Innervate icon above the arcs with the seconds left. /sarc innervate turns it on or off,

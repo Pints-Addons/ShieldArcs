@@ -533,30 +533,108 @@ local function AbsorbCap()
   if best == 0 then best = floor((Known(UnitHealthMax("player")) or 400) * 0.25) end
   return max(best, 1)
 end
+-- your Power Word: Shield (any rank) on you, from your own buffs - when the absorb total can't be read
+local function PWSAura()
+  if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return false end
+  for id in pairs(SH.PWS.ranks) do
+    local ok, d = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    if ok and d ~= nil then return true, (not IsSecret(d)) and id or nil end
+  end
+  return false
+end
+-- your own Power Word: Shield casts (on WoW Forever the shield's buff can't be looked up in a fight - your casts can):
+-- cast on yourself, the arc stays up for the shield's 30 seconds, or until it's seen to be gone out of a fight
+local PWS_DUR = 30
+local pwsCastAt, pwsSelf
+do
+  local cf = CreateFrame("Frame")
+  pcall(cf.RegisterUnitEvent, cf, "UNIT_SPELLCAST_SENT", "player")
+  pcall(cf.RegisterUnitEvent, cf, "UNIT_SPELLCAST_SUCCEEDED", "player")
+  local PWS_NAME
+  local function IsPWS(id)
+    if IsSecret(id) or not id then return false end
+    if SH.PWS.ranks[id] then return true end
+    PWS_NAME = PWS_NAME or SpellName(17)
+    return PWS_NAME ~= nil and SpellName(id) == PWS_NAME
+  end
+  cf:SetScript("OnEvent", function(_, e, unit, a2, a3, a4)
+    if e == "UNIT_SPELLCAST_SENT" then
+      -- (who it's on: you, nobody named - on yourself - or someone else)
+      local target, id = a2, a4
+      if IsPWS(id) then
+        local me = UnitName("player")
+        pwsSelf = (target == nil or target == "" or IsSecret(target) or target == me) and true or false
+      end
+    elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
+      if IsPWS(a3) and pwsSelf ~= false then pwsCastAt = GetTime() end
+      pwsSelf = nil
+    end
+  end)
+end
 local function SecretAbsorb()
   local p = A.PWS
-  if absorbBroken or Off("PWS") or not UnitGetTotalAbsorbs then HidePiece(p); return end
+  if Off("PWS") then HidePiece(p); return end
   local cap = AbsorbCap()
   if cap ~= absCap then
     absCap, absCurves = cap, {}
     for i, t in ipairs(p.slots) do absCurves[i] = StepCurve(t * cap) end
     anyCurve = StepCurve(0.5)
   end
-  local abs = UnitGetTotalAbsorbs("player")
-  local ok, any = pcall(anyCurve.Evaluate, anyCurve, abs)
-  if not ok then absorbBroken = true; HidePiece(p); return end   -- this client won't evaluate secrets: no shield arc
-  for i = 1, #p.slots do
-    p.bg[i]:Show(); p.fg[i]:Show()
-    p.bg[i]:SetAlpha(any)
-    local ok2, v = pcall(absCurves[i].Evaluate, absCurves[i], abs)
-    if ok2 then p.fg[i]:SetAlpha(v) else p.fg[i]:Hide() end
-  end
   local e = db.el.PWS
-  if e.icon then p.icon:Show(); p.icon:SetAlpha(any) else p.icon:Hide() end
-  if e.num then p.text:SetText(AbbreviateNumbers and AbbreviateNumbers(abs) or abs); p.text:SetAlpha(any); p.text:Show() else p.text:Hide() end
-  if p.ttext then p.ttext:Hide() end
+  -- the game's absorb total, drawn through curves (it's secret: add-ons can't compare it themselves)
+  local abs = UnitGetTotalAbsorbs and UnitGetTotalAbsorbs("player")
+  if abs ~= nil then
+    local ok, any = pcall(anyCurve.Evaluate, anyCurve, abs)
+    if ok then
+      for i = 1, #p.slots do
+        p.bg[i]:Show(); p.fg[i]:Show()
+        p.bg[i]:SetAlpha(any)
+        local ok2, v = pcall(absCurves[i].Evaluate, absCurves[i], abs)
+        if ok2 then p.fg[i]:SetAlpha(v) else p.fg[i]:Hide() end
+      end
+      if e.icon then p.icon:Show(); p.icon:SetAlpha(any) else p.icon:Hide() end
+      if e.num then p.text:SetText(AbbreviateNumbers and AbbreviateNumbers(abs) or abs); p.text:SetAlpha(any); p.text:Show() else p.text:Hide() end
+      if p.ttext then p.ttext:Hide() end
+      if p.wtext then p.wtext:Hide() end
+      p.alphaSet, p.shown = true, true
+      return
+    end
+    absorbBroken = true     -- (the total couldn't be worked out this time: the shield's buff instead - tried again next time)
+  end
+  -- no readable total: the shield's buff out of a fight, your own shield cast in one - a full arc while it's up, with
+  -- the absorb left as a number (the game shows a secret number as it is) and the seconds left
+  local up, id = PWSAura()
+  local left
+  if up then
+    if not pwsCastAt or GetTime() - pwsCastAt > PWS_DUR then pwsCastAt = GetTime() end   -- (put on you by someone else)
+  elseif InCombatLockdown() and pwsCastAt then
+    up = GetTime() - pwsCastAt < PWS_DUR
+  else
+    pwsCastAt = nil      -- (out of a fight the buff says for certain: it's gone)
+  end
+  if pwsCastAt then left = PWS_DUR - (GetTime() - pwsCastAt) end
+  if not up then pwsCastAt = up and pwsCastAt or nil; HidePiece(p); if p.ttext then p.ttext:Hide() end; return end
+  for i = 1, #p.slots do p.bg[i]:Show(); p.fg[i]:Show(); p.bg[i]:SetAlpha(1); p.fg[i]:SetAlpha(1) end
+  if e.icon then p.icon:Show(); p.icon:SetAlpha(1) else p.icon:Hide() end
+  if e.num then
+    if abs ~= nil and pcall(p.text.SetText, p.text, abs) then -- (a secret number the game will show as it is)
+    elseif id and SH.PWS.ranks[id] then p.text:SetText(SH.PWS.ranks[id]) else p.text:SetText("") end
+    p.text:SetAlpha(1); p.text:Show()
+  else p.text:Hide() end
+  if p.ttext and e.timer and left and left > 0 then
+    p.ttext:SetText(left >= 10 and tostring(floor(left + 0.5)) or ("%.1f"):format(left)); p.ttext:Show()
+  elseif p.ttext then p.ttext:Hide() end
   if p.wtext then p.wtext:Hide() end
   p.alphaSet, p.shown = true, true
+end
+-- /sarc shielddebug: what the shield arc sees
+function SA.ShieldDebug()
+  local abs = UnitGetTotalAbsorbs and UnitGetTotalAbsorbs("player")
+  local up, id = PWSAura()
+  print("|cff66ccffPints Shield Arcs|r shield: UnitGetTotalAbsorbs " .. (UnitGetTotalAbsorbs and "exists" or "missing")
+    .. ", value " .. (abs == nil and "nil" or (IsSecret(abs) and "secret" or tostring(abs)))
+    .. ", total unreadable " .. tostring(absorbBroken and true or false) .. ", shield buff " .. tostring(up) .. (id and (" (spell " .. id .. ")") or "")
+    .. ", arc " .. Mode("PWS"))
 end
 
 local function TickSecret()
@@ -718,6 +796,39 @@ SlashCmdList.SHIELDARCS = function(msg)
   elseif msg == "purge" then
     if not SA.PurgeToggle then print("|cff66ccffPints Shield Arcs|r the purge icon is for shamans, priests and warlocks."); return end
     if full:match("test$") then SA.PurgeTest() else SA.PurgeToggle() end
+    return
+  elseif msg == "auradebug" then
+    -- what the game lets add-ons see of your buffs right now (Insight and Ancestral Fortitude), in or out of a fight
+    local function show(v) if v == nil then return "nil" end; if issecretvalue and issecretvalue(v) then return "secret" end; return tostring(v) end
+    local P = "|cff66ccffPints Shield Arcs|r auras (" .. (InCombatLockdown() and "in combat" or "out of combat") .. "): "
+    for _, s in ipairs({ { 1299796, "Insight" }, { 16237, "Ancestral Fortitude" }, { 16236, "Ancestral Fortitude" }, { 16177, "Ancestral Fortitude" } }) do
+      local ok, d = pcall(C_UnitAuras.GetPlayerAuraBySpellID, s[1])
+      local ok2, d2 = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", s[2], "HELPFUL")
+      print(P .. s[2] .. " " .. s[1] .. ": by id " .. (ok and (d and ((issecretvalue and issecretvalue(d)) and "secret table" or ("found, id " .. show(d.spellId))) or "nil") or "error")
+        .. ", by name " .. (ok2 and (d2 and ((issecretvalue and issecretvalue(d2)) and "secret table" or ("found, id " .. show(d2.spellId))) or "nil") or "error"))
+    end
+    local n, sec, err = 0, 0, nil
+    for i = 1, 40 do
+      local ok, d = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+      if not ok then err = tostring(d); break end
+      if not d then break end
+      n = n + 1
+      if issecretvalue and (issecretvalue(d) or issecretvalue(d.spellId)) then sec = sec + 1 end
+    end
+    print(P .. n .. " buffs listed, " .. sec .. " with their spell hidden" .. (err and (" - error: " .. err:sub(1, 120)) or ""))
+    -- other ways in: the aura slots, the old UnitAura, and the auras' durations
+    local okS, a1, a2 = pcall(function() return select("#", C_UnitAuras.GetAuraSlots("player", "HELPFUL")) end)
+    print(P .. "aura slots: " .. (okS and tostring(a1) or ("error " .. tostring(a1):sub(1, 80))))
+    local okU, u1, u2 = pcall(function() return (UnitAura or UnitBuff)("player", 1, "HELPFUL") end)
+    print(P .. "UnitAura 1: " .. (okU and show(u1) or ("error " .. tostring(u1):sub(1, 80))))
+    local okI, ic = pcall(function() local d = C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL"); return d and d.icon end)
+    print(P .. "first buff's icon: " .. (okI and show(ic) or ("error " .. tostring(ic):sub(1, 80))))
+    return
+  elseif msg == "shielddebug" then
+    if SA.ShieldDebug then SA.ShieldDebug() end
+    return
+  elseif msg == "insight" then
+    if full:match("test$") then SA.InsightTest() else SA.InsightToggle() end
     return
   elseif msg == "innervate" or msg == "inn" then
     if full:match("test$") then SA.InnervateTest() else SA.InnervateToggle() end
