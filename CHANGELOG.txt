@@ -1,5 +1,10 @@
 Pint's Shield Arcs - Changelog
 
+v3.11
+- Insight: no more false alarms. When the game hides the buff, a Spirit jump only counts as Insight if your weapon has
+  the Insight enchant and you've just cast a spell - a Spirit buff (Mangletooth's Rising Spirit, say) no longer sets it
+  off, and once the 10 seconds are up it doesn't keep flashing "1".
+
 v3.10
 - Insight (WoW Forever's weapon enchant - Spirit +100% for 10 sec when it procs): a glowing icon at the top of the arcs,
   beside Clearcasting, with the seconds left. /sarc insight turns it on or off, /sarc insight test shows it.

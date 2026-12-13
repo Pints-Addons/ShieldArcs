@@ -2,7 +2,8 @@
 -- When it procs, a glowing icon sits at the top of the arcs, beside Clearcasting, with the seconds left - a good moment
 -- for a big heal or to drink less.
 --   Read from your own buffs (by spell where the game allows it - WoW Forever still answers that in a fight); if the
---   buff is hidden, a sudden jump in your Spirit is taken as the proc.
+--   buff is hidden, a sudden jump in your Spirit right after you cast is taken as the proc - only while your weapon
+--   carries the Insight enchant (so a Spirit buff like Mangletooth's Rising Spirit doesn't set it off).
 -- /sarc insight turns it on or off; /sarc insight test shows it.
 local SA = _G.ShieldArcs
 if not SA then return end
@@ -76,8 +77,19 @@ local function FromAura()
   end
   return readable and false or nil
 end
--- (the buff hidden: Spirit doubling in a moment is Insight)
-local baseSpirit, jumpAt
+-- (the buff hidden: Spirit doubling just after a cast is Insight - when the weapon has the enchant)
+local baseSpirit, jumpAt, castAt
+local enchanted                                   -- the main-hand weapon has Insight (read out of combat; nil = can't tell)
+local function ReadEnchant()
+  if InCombatLockdown() or not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem) then return end
+  local ok, d = pcall(C_TooltipInfo.GetInventoryItem, "player", 16)
+  if not ok then return end
+  enchanted = false
+  for _, l in ipairs(d and d.lines or {}) do
+    local t = l.leftText
+    if t and not IsSecret(t) and t:find(NAME, 1, true) then enchanted = true; return end
+  end
+end
 local function Spirit()
   local ok, s = pcall(UnitStat, "player", 5)
   if not ok or IsSecret(s) then return nil end
@@ -89,14 +101,18 @@ local function Check()
   local yes, exp = FromAura()
   if yes then Show(exp or expires or (GetTime() + DUR)); return end
   if yes == false then Hide(); return end
-  -- the game won't say: watch Spirit
+  -- the game won't say: watch Spirit (only with the enchant on, and only a jump that comes right after a cast)
   local s = Spirit()
   if not s then return end
-  if baseSpirit and s >= baseSpirit * 1.8 then
-    if not jumpAt then jumpAt = GetTime() end
-    Show(jumpAt + DUR)
+  if not enchanted then baseSpirit = s; jumpAt = nil; if expires then Hide() end; return end
+  if jumpAt then
+    if GetTime() < jumpAt + DUR then Show(jumpAt + DUR); return end
+    jumpAt = nil; baseSpirit = s; return                -- its 10 seconds are up: whatever Spirit is now is the new normal
+  end
+  if baseSpirit and s >= baseSpirit * 1.8 and castAt and GetTime() - castAt < 1.5 then
+    jumpAt = GetTime(); Show(jumpAt + DUR)
   else
-    jumpAt = nil; baseSpirit = s; if expires then Hide() end
+    baseSpirit = s; if expires then Hide() end
   end
 end
 
@@ -104,7 +120,14 @@ local ev = CreateFrame("Frame")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_STATS", "player")
 pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
-ev:SetScript("OnEvent", function() C_Timer.After(0.05, Check) end)
+pcall(ev.RegisterEvent, ev, "PLAYER_EQUIPMENT_CHANGED")
+pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
+ev:SetScript("OnEvent", function(_, e)
+  if e == "UNIT_SPELLCAST_SUCCEEDED" then castAt = GetTime(); return end
+  if e == "PLAYER_ENTERING_WORLD" or e == "PLAYER_EQUIPMENT_CHANGED" or e == "PLAYER_REGEN_ENABLED" then C_Timer.After(1, ReadEnchant) end
+  C_Timer.After(0.05, Check)
+end)
 
 local acc = 0
 b:SetScript("OnUpdate", function(_, el)
@@ -113,7 +136,7 @@ b:SetScript("OnUpdate", function(_, el)
   acc = 0
   if expires then
     local left = expires - GetTime()
-    if left <= 0 then Hide(); Check(); return end
+    if left <= 0 then Hide(); if jumpAt then jumpAt = nil; baseSpirit = Spirit() end; Check(); return end
     b.time:SetText(math.ceil(left))
   else b.time:SetText("") end
 end)
